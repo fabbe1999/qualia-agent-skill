@@ -1,7 +1,7 @@
 ---
 name: qualia
 description: "Curate robot datasets before training with Qualia. Upload LeRobot v2.1/v3 folders or ROS 2 MCAP sessions, or import a Hugging Face dataset at an exact commit. Qualia sorts the episodes into tasks and runs free automatic checks on every one (NaN values, stuck joints, jerk, noise, idle, joint limits, black frames, dropped frames); a paid VLM check reads each episode against its task. Keep or reject episodes, trim and split them, pin a version and download it as LeRobot v3, LeRobot v2.1 or MCAP, or as files for Physical Intelligence and Dream Labs. Drives the official qualia CLI and Python SDK with --json output."
-version: 3.0.0
+version: 3.0.1
 metadata:
   openclaw:
     emoji: "🤖"

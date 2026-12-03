@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.1 (2026-12-03)
+
+The same skill as 3.0.0, published again: ClawHub's security scanner did not finish on 3.0.0.
+
 ## 3.0.0 (2026-12-03)
 
 The new Qualia platform: robot-data curation before training.
