@@ -1,14 +1,17 @@
 # Changelog
 
-## 3.0.0
+## 3.0.0 (2026-12-03)
 
 The new Qualia platform: robot-data curation before training.
 
-- The skill now drives the official `qualia` CLI (`qualia-cli`, with `qualia-sdk`) instead of its own script. `scripts/qualia.py` and `scripts/qualia.sh` are removed.
-- One path from upload to download: upload or import from Hugging Face, wait for preparation and the free automatic checks, read the results, optionally run the paid VLM check (estimate first, ask the user), keep or reject episodes, save a version, download it as LeRobot v3, LeRobot v2.1, MCAP, or for Physical Intelligence and Dream Labs.
-- Fine-tuning commands are removed: the new platform has no training on plans yet.
-- Requirements: the `qualia` binary instead of `python3`, with a uv install spec; optional `QUALIA_BASE_URL` and `HF_TOKEN` declared.
-- Exit codes are now the CLI's own: 0 success, 1 failed or refused, 2 used wrongly, 3 (upload only) bytes kept but no episode derived.
+- The skill drives the official `qualia` CLI (`qualia-cli`, with `qualia-sdk`) instead of its own script. `scripts/qualia.py` and `scripts/qualia.sh` are removed.
+- `SKILL.md` keeps a short setup and ask-first part (before the paid check, before bulk rulings), then carries Qualia's own SDK and CLI skill as the platform ships it: upload, link Tasks, wait for the checks, read the verdicts, rule, pin a version, download; handheld (UMI) setup; robots and grippers; drafts.
+- The paid VLM check starts by itself after preparation on the platform default: the skill asks the user before the first upload and shows how to switch it off for a dataset.
+- Hosts are qualia.dev: the app at app.qualia.dev, the docs at docs.qualia.dev, and `QUALIA_BASE_URL=https://api.qualia.dev`, now required next to the key.
+- Every command in the skill checked against `qualia-cli` 0.3.0, the current release on PyPI.
+- Fine-tuning commands are removed: training isn't on plans yet.
+- Requirements: the `qualia` binary instead of `python3`, with a uv install spec; `QUALIA_BASE_URL` required, `HF_TOKEN` optional.
+- Exit codes are the CLI's own: 0 success, 1 failed or refused, 2 used wrongly, 3 (upload only) bytes kept but no episode derived.
 
 ## 2.1.1 (2026-06-29)
 
