@@ -23,7 +23,7 @@ The skill drives the official [`qualia` CLI](https://docs.qualia.dev/cli/overvie
 openclaw skills install @fabbe1999/qualia-skill
 ```
 
-The short slug `qualia-skill` works too while it is unambiguous; the owner-qualified name is the one OpenClaw's docs use. Add `--global` to install it for every local agent. Other agents: `npx clawhub@latest install @fabbe1999/qualia-skill`.
+The short slug `qualia-skill` works too while it is unambiguous; the owner-qualified name is the one OpenClaw's docs use. Add `--global` to install it for every local agent.
 
 Manual install is also fine:
 
@@ -100,7 +100,7 @@ If the install says it completed but the agent doesn't mention the Qualia skill 
 
 ## What it costs
 
-Uploading, preparation and the free checks cost nothing. The VLM check is paid, and by default it starts by itself after preparation. Unless you have said it may, the agent switches that automatic run off right after the upload, estimates the check, tells you the number, and runs it capped at the estimate once you agree. The estimate is a ceiling: a run charges only what it uses.
+Uploading, preparation and the free checks cost nothing. The VLM check is paid, and by default it starts by itself after preparation. The agent asks you first. Unless you said it may, the agent switches that automatic run off as its first command after the upload, estimates the check, tells you the number, and runs it capped at the estimate once you agree. The estimate is a ceiling: a run charges only what it uses.
 
 ## Training
 

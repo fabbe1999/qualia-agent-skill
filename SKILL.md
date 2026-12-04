@@ -1,7 +1,7 @@
 ---
 name: qualia
 description: "Robot data curation before training, with Qualia. Upload LeRobot v2.1/v3 folders or ROS 2 MCAP sessions, or import a Hugging Face dataset. Qualia sorts the episodes into tasks, runs free signal checks on every one (NaN values, stuck joints, frozen streams, jerk, idle, dropped frames) and a paid VLM check that says why and when an episode failed its task. Keep or reject episodes, pin a version, download it as LeRobot v3, LeRobot v2.1 or MCAP. Drives the official qualia CLI."
-version: 3.0.3
+version: 3.0.4
 metadata:
   openclaw:
     emoji: "🤖"
@@ -66,7 +66,7 @@ Before the upload, ask the user for what you can't know:
 
 Money and rulings:
 
-- **The VLM check costs credits, and on the platform default it starts by itself when preparation ends,** judged against whatever Task preparation linked: a similar Task already in the account, or a draft it wrote (against a draft, failures are only notes). Unless the user already agreed to that, switch it off as soon as the upload or import returns: `qualia check policy-set <dataset> --graph off`. Either way, link the user's Task before preparation ends: preparation does not move episodes you linked. Then run `qualia check estimate`, tell the user the number, and start one run capped at it once they agree.
+- **The VLM check costs credits, and on the platform default Qualia starts it by itself when preparation ends,** judged against whatever Task preparation linked: a similar Task already in the account, or a draft it wrote (against a draft, failures are only notes). Before the upload, ask the user whether Qualia may do that. Unless they said yes, switch it off for the dataset as the first command after the upload or import returns: `qualia check policy-set <dataset> --graph off`; preparation takes minutes, so this comes first. Link the user's Task before preparation ends: preparation does not move episodes you linked. Then run `qualia check estimate`, tell the user the number, and start one run capped at it once they agree.
 - **The estimate is a ceiling** and the only figure to quote: the run reserves it and charges only what it uses, often far less. A `--max-cost` below the estimate can leave episodes unread; for a smaller bill, estimate and check fewer episodes (`--filter` or `--max-episodes N`, on both commands).
 - **Bulk rulings:** before a `keep` or `reject` with `--filter`, count the matches (`qualia dataset summary <dataset> --filter '...' --json`, `.episodeCount`), tell the user the number and why, and wait for a yes.
 - **Never delete datasets** unless the user asks for exactly that.
@@ -76,7 +76,7 @@ Money and rulings:
 
 ```sh
 qualia dataset upload ./data my-data --standalone --json > receipt.json   # .dataset_id; a dataset of its own
-qualia check policy-set <dataset> --graph off      # right away, unless the user agreed to the automatic paid run
+qualia check policy-set <dataset> --graph off      # first, unless the user agreed to the automatic paid run
 # for the VLM check: the user's Task, linked before preparation ends
 qualia task create task.yaml --name "Pour coffee" --json   # the file below; .name is the Task
 qualia task publish <task>
@@ -88,7 +88,7 @@ qualia dataset episodes <dataset> --filter 'child_count = 0' -n 1000 --json   # 
 qualia dataset issues list <dataset> --filter 'state = OPEN' -n 1000 --json   # every problem: .episode .code .blocks .text (why) .timeSeconds (when)
 qualia check estimate <dataset> --json             # .credits, the ceiling
 qualia check run <dataset> --max-cost <credits> --json   # after the user agreed; poll qualia check runs --dataset <dataset> --json (.checkRuns[].state)
-qualia dataset checks findings <dataset> --check graph.evaluate -n 1000 --json   # every VLM verdict, passes too; then list the issues again
+qualia dataset checks findings <dataset> --check graph.evaluate -n 1000 --json   # every VLM verdict, passes too: they stand once listed, even while the run reads RUNNING
 # rule, freeze, download
 qualia dataset keep <dataset> --filter 'state = KEPT AND judged = true' --reason "passed the check"   # the VLM passes; or name episodes
 qualia dataset reject <dataset> --filter 'open_issue_codes:"graph_outcome"' --reason "failed the check"   # any .code from the issues list
@@ -105,20 +105,20 @@ success: The coffee ends up in the cup and nothing spills
 failure: Coffee spills on the table or the cup tips over
 ```
 
-- One Task per task string, each linked with its own `assign-task` line; `--label` keeps the episodes' task string, which training reads. Name a Task (32 characters at most) unlike any raw task string: publishing links every unlinked episode in the workspace whose label equals its name. A link keeps the revision it was made with: after an edit, publish again and rerun the `assign-task` line.
-- The free checks run on every upload and nothing switches them off. An issue with `.blocks` true (NaN values, a stuck joint, a frozen stream) keeps its episode from being KEPT until someone rules; the rest are notes. While the checks run, episodes read `checks_pending`.
+- One Task per task string, each linked with its own `assign-task` line; `--label` keeps the episodes' task string, which training reads. Name a Task (32 characters at most) unlike any raw task string: publishing links every unlinked episode in the workspace whose label equals its name. Settle the wording before you link: a link keeps the Task revision it was made with, and running `assign-task` again does not move it (`qualia dataset relink-task --help` does, and reruns the checks).
+- The free checks run on every upload and nothing switches them off. An issue with `.blocks` true keeps its episode from being KEPT until someone rules; the rest are notes. Read `.blocks`, not the code: the same code can be either. While the checks run, episodes read `checks_pending`.
 - `qualia dataset episodes <dataset> --filter 'judged = false'` lists the episodes the VLM check never read and nobody ruled on. Their state can still be KEPT: KEPT alone is not a verdict.
 - A keep closes the episode's open issues and counts as a verdict. Keep only episodes with no blocking issue and, if the user wanted the VLM check, a VLM pass (a pass does not clear a stuck joint), or episodes the user chose. Leave unread episodes unruled, and tell the user.
 - What a version holds: until anyone keeps or rejects an episode, every episode whose state is KEPT. After the first keep or reject, only the episodes someone kept; `--include kept` on `version-preview` adds those nobody ruled on whose state is KEPT. Read `.preview.episodeCount` before you pin.
 - `--labels` adds each episode's rulings and verdicts to the download (`meta/qualia/labels.jsonl`). LeRobot video comes back AV1, encoded again; `--format original` gives the files as uploaded.
-- The Python SDK (`from qualia import Qualia`), robots, grippers, trims, splits, handheld (UMI) data and daily batches: see the docs below.
+- The Python SDK, robots, grippers, trims, splits, handheld (UMI) data and daily batches: see the docs below.
 
 ## When things go wrong
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | Every call is refused as unauthenticated | The key is missing, expired (90 days by default), revoked, or from another environment | `qualia auth whoami --json`; the user makes a new key in the dashboard |
-| The automatic paid run started before you switched it off | Preparation ended first | `qualia status cancel <check>/<run id>` (from `qualia check runs --dataset <dataset>`), and tell the user |
+| A paid run the user did not approve is running | The policy was not switched off | `qualia status cancel <check>/<run id>` (from `qualia check runs --dataset <dataset>`), and tell the user |
 | `check estimate` says no episode is linked | No Task is linked to the episodes yet | Link the user's Task with `assign-task`, or wait for preparation |
 | A VLM run is refused for what it would spend | The account cannot cover the run's ceiling | Fewer episodes (`--filter`, `--max-episodes N`), or the user raises the plan or spend cap in the dashboard |
 | A version preview holds 0 episodes | Someone ruled, and nobody kept any | Keep the good episodes, or preview with `--include kept` |

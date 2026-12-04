@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.4 (2026-12-04)
+
+- The paid check: ask the user before the upload whether Qualia may start it by itself, and, unless they said yes, switch it off as the first command after the upload. 3.0.3 read to ClawHub's scanner as if paid work could start before the user approved it.
+- After a Task is edited, running `assign-task` again does not move its links to the new revision (found by the last agent of the test). The skill now says to settle the wording before linking, and names `relink-task`.
+- VLM verdicts stand as soon as `checks findings` lists them, even while the run still reads RUNNING.
+- Read an issue's `.blocks`, not its code: the same code can block or be a note.
+- README: no `npx clawhub@latest` install line.
+
 ## 3.0.3 (2026-12-04)
 
 Fixes from a blind test. Ten fresh agents, in two rounds, had only this skill and did real jobs on Qualia: a full curation, free checks only, a Hugging Face import on a budget, pinning and downloading a curated dataset, and a one-line request. Six fresh readers answered questions from the file alone.
