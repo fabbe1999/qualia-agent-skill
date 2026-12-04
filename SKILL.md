@@ -1,7 +1,7 @@
 ---
 name: qualia
-description: "Curate robot datasets before training with Qualia. Upload LeRobot v2.1/v3 folders or ROS 2 MCAP sessions, or import a Hugging Face dataset at an exact commit. Qualia sorts the episodes into tasks and runs free automatic checks on every one (NaN values, stuck joints, jerk, noise, idle, joint limits, black frames, dropped frames); a paid VLM check reads each episode against its task. Keep or reject episodes, trim and split them, pin a version and download it as LeRobot v3, LeRobot v2.1 or MCAP, or as files for Physical Intelligence and Dream Labs. Drives the official qualia CLI and Python SDK with --json output."
-version: 3.0.2
+description: "Robot data curation before training, with Qualia. Upload LeRobot v2.1/v3 folders or ROS 2 MCAP sessions, or import a Hugging Face dataset. Qualia sorts the episodes into tasks, runs free signal checks on every one (NaN values, stuck joints, frozen streams, jerk, idle, dropped frames) and a paid VLM check that says why and when an episode failed its task. Keep or reject episodes, pin a version, download it as LeRobot v3, LeRobot v2.1 or MCAP. Drives the official qualia CLI."
+version: 3.0.3
 metadata:
   openclaw:
     emoji: "🤖"
@@ -9,20 +9,19 @@ metadata:
     requires:
       env:
         - QUALIA_API_KEY
-        - QUALIA_BASE_URL
       bins:
         - qualia
     primaryEnv: QUALIA_API_KEY
     envVars:
       - name: QUALIA_API_KEY
         required: true
-        description: Qualia API key from app.qualia.dev (Settings -> Account -> API keys). It acts as the person who made it. The free checks cost nothing; the VLM check is paid.
+        description: Qualia API key from app.qualia.dev (Settings > Account > API keys); it acts as the person who made it.
       - name: QUALIA_BASE_URL
-        required: true
-        description: "The API your account lives on: https://api.qualia.dev. The CLI's built-in default is a different host, so set it next to the key."
+        required: false
+        description: "The API: https://api.qualia.dev. The skill sets it when it is missing."
       - name: HF_TOKEN
         required: false
-        description: Only for importing a private or gated Hugging Face dataset. Read from the environment, never passed on the command line.
+        description: Only for private or gated Hugging Face imports; read from the environment, never passed on the command line.
     install:
       - id: uv
         kind: uv
@@ -34,149 +33,104 @@ metadata:
 
 # Qualia
 
-Curate robot data before training: upload it, let Qualia check every episode, rule on the episodes, pin a version, download it.
-
-Training isn't available on plans yet. To request access, write to [support@qualia.dev](mailto:support@qualia.dev).
+Curate robot data before training: upload it, let Qualia check every episode, keep or reject episodes, pin a version, download it.
 
 ## Setup
 
-### Install the skill
-
 ```bash
-openclaw skills install qualia-skill
-```
-
-If `@fabbe1999/qualia-skill` or `fabbe1999/qualia-skill` fails, retry with the short slug `qualia-skill`. The skill loads as `qualia`, so its config key is `skills.entries.qualia`. Start a fresh agent turn after installing.
-
-### Install the CLI
-
-The skill drives the official `qualia` CLI (package `qualia-cli`, which installs the Python SDK `qualia-sdk` with it):
-
-```bash
-uv tool install qualia-cli
-# or
-pip install qualia-cli
-```
-
-The client and the platform negotiate the upload protocol exactly. If the platform turns the client away as the wrong version, install the version the docs name under [Installation](https://docs.qualia.dev/cli/overview.md) and keep that pin.
-
-### Configure the key and the API
-
-1. Sign in at [app.qualia.dev](https://app.qualia.dev).
-2. Open **Settings**, then **Account** > **API keys**, click **New key**, then **Create key**. Copy it: it is shown once. Keys expire after 90 days by default.
-3. Give the agent both variables:
-
-```bash
-export QUALIA_API_KEY="your-api-key"
+curl -s https://docs.qualia.dev/cli/overview.md | grep -m2 "tool install"   # the install line the platform wants today
+uv tool install qualia-cli        # exactly as that line says (it may pin a version); or pip install qualia-cli
+export QUALIA_API_KEY="..."       # app.qualia.dev: Settings > Account > API keys > New key (shown once)
 export QUALIA_BASE_URL="https://api.qualia.dev"
+qualia version && qualia auth whoami --json   # the account, workspace, role and scope the key acts as
 ```
 
-Accounts live on `https://api.qualia.dev`, and the CLI's built-in default is another host, so always set `QUALIA_BASE_URL` with the key. Once `QUALIA_API_KEY` is set, the CLI ignores its config file, including a base URL stored there.
+- A client that does not match the platform fails only at upload, so install what the docs say, not just the newest package.
+- If `QUALIA_BASE_URL` is not set, set it as above before the first command.
+- In OpenClaw the key goes under `skills.entries.qualia` (`apiKey`, or `env`) in `~/.openclaw/openclaw.json`.
+- The key acts as the person who made it. No command needs an account id. Never print, log or echo the key.
 
-For OpenClaw, put both in `~/.openclaw/openclaw.json`:
+## Output, exit codes, waits
 
-```json5
-{
-  skills: {
-    entries: {
-      qualia: {
-        enabled: true,
-        env: {
-          QUALIA_API_KEY: "your-api-key",
-          QUALIA_BASE_URL: "https://api.qualia.dev"
-        }
-      }
-    }
-  }
-}
-```
+Most commands take `--json`: stdout is then JSON only (`auth status` has none; use `auth whoami --json`). `<dataset>` is the receipt's `.dataset_id`, or an `.items[]` `.slug` from `qualia dataset list --json`; a display name does not resolve. Every command takes `--help`. Exit 0 success; 1 failed or refused, reason on stderr; 2 wrong arguments; 3 (`dataset upload` only) the bytes are kept but no episode could be read: check the folder is LeRobot v2.1, LeRobot v3 or ROS 2 MCAP.
 
-A key acts as the person who made it, with their role, in their organization (or in some workspaces only, if it was made that way). No command needs an account id. Never print, log or echo the key.
+Wait in short polls, a minute or two apart, never one long blocking call: preparation takes 3 to 15 minutes, a VLM run a few more.
 
-## Verify your install
+## Before you start
 
-```bash
-qualia version              # the CLI and SDK versions
-qualia auth status          # the base URL and the key's scope; never prints the key
-qualia auth whoami          # the account, workspace, person, role and scope the key acts as
-```
+Before the upload, ask the user for what you can't know:
 
-## Machine-readable output
+- **Where the data is:** a local folder, or a Hugging Face dataset: `qualia dataset import-hf org/name <commit> my-name --source-format lerobot_v3 --yes --json`. The commit is the 40-character `sha` field of `https://huggingface.co/api/datasets/org/name`; the format is `codebase_version` in the repo's `meta/info.json` (v3.0: `lerobot_v3`, v2.1: `lerobot_v2_1`).
+- **What the robot should do, and what counts as success and failure**, in their words; if they have none, propose some from the task string. The VLM check judges episodes against exactly this.
+- **What they want out:** which format, and whether only the episodes that passed.
 
-Pass `--json` to any command that shows data: stdout then carries JSON only. Parse stdout and branch on the exit code.
+Money and rulings:
 
-| Exit code | Meaning |
-|---|---|
-| 0 | Success |
-| 1 | The command failed or was refused; the reason is on stderr |
-| 2 | The command was used wrongly (bad arguments or options) |
-| 3 | `dataset upload` only: the bytes are kept, but no episode could be derived |
-
-## When someone asks you to clean up a dataset
-
-Ask for what you need:
-
-- **Where the data is:** a local folder (LeRobot v2.1, LeRobot v3, or ROS 2 MCAP sessions), or a Hugging Face dataset and its exact commit. Import one with `qualia dataset import-hf your-org/your-dataset <COMMIT_SHA> my-dataset --source-format lerobot_v3 --yes --json` (the 40-character commit, never a branch name).
-- **What the robot should be doing**, if the dataset's task strings don't already say it. Qualia drafts a Task for each task it finds; a person can improve it.
-- **What they want out:** which format to download, and whether to keep only the clean episodes.
-
-Ask before spending or changing much:
-
-- **The paid VLM check starts by itself.** On the platform default (`graph: on`) it follows preparation on every upload and reserves its whole estimate. Before the first upload, ask whether it may. If not, switch it off for the dataset right after the upload returns, before preparation ends: `qualia check policy-set <dataset> --graph off`.
-- **A run you start is paid too.** Run `qualia check estimate` first, tell the user the number, and start the run only after they agree, capped with `--max-cost`.
-- **Bulk rulings:** before a `keep` or `reject` with `--filter`, say how many episodes it matches and why. A keep closes the episode's open issues.
+- **The VLM check costs credits, and on the platform default it starts by itself when preparation ends,** judged against whatever Task preparation linked: a similar Task already in the account, or a draft it wrote (against a draft, failures are only notes). Unless the user already agreed to that, switch it off as soon as the upload or import returns: `qualia check policy-set <dataset> --graph off`. Either way, link the user's Task before preparation ends: preparation does not move episodes you linked. Then run `qualia check estimate`, tell the user the number, and start one run capped at it once they agree.
+- **The estimate is a ceiling** and the only figure to quote: the run reserves it and charges only what it uses, often far less. A `--max-cost` below the estimate can leave episodes unread; for a smaller bill, estimate and check fewer episodes (`--filter` or `--max-episodes N`, on both commands).
+- **Bulk rulings:** before a `keep` or `reject` with `--filter`, count the matches (`qualia dataset summary <dataset> --filter '...' --json`, `.episodeCount`), tell the user the number and why, and wait for a yes.
 - **Never delete datasets** unless the user asks for exactly that.
+- On your own you may upload, wait, read results, estimate, and pin and download what the user asked for.
 
 ## The path: upload to download
 
-Each step and its traps, in full: the [agent guide](https://docs.qualia.dev/global/guides/agents.md). Every command takes `--help`.
-
 ```sh
-qualia dataset list --kind all --json    # your datasets: uploads, merged datasets and mixtures
-qualia dataset upload ./data my-data --standalone --json > receipt.json   # .dataset_id
-qualia task create pour.yaml --name "Pour coffee" --json     # a file with promptTemplate: and success:
+qualia dataset upload ./data my-data --standalone --json > receipt.json   # .dataset_id; a dataset of its own
+qualia check policy-set <dataset> --graph off      # right away, unless the user agreed to the automatic paid run
+# for the VLM check: the user's Task, linked before preparation ends
+qualia task create task.yaml --name "Pour coffee" --json   # the file below; .name is the Task
 qualia task publish <task>
 qualia dataset assign-task -d <dataset> --task <task> --label "<task string>" --filter 'task = "<task string>"'
-qualia dataset preparation <dataset>     # starts by itself after an upload; takes minutes
-qualia check policy <dataset>            # is the paid check (graph) on? free checks run on every upload
-qualia check runs --dataset <dataset> --json   # the runs that follow; whole names
-qualia check estimate <dataset> --json | jq -r .credits   # the most a run may spend: a ceiling, not the price
-qualia check run <dataset> --max-cost <credits> --wait       # your own run; cap it at the estimate
-qualia dataset checks findings <dataset> --check graph.evaluate -n 1000 --json   # verdicts, passes too
-qualia check findings <dataset> -n 1000 --json               # failures, with their moments
-qualia dataset keep <dataset> <episode>... --reason "passed, nothing open"
-qualia dataset reject <dataset> --filter 'open_issue_codes:"graph_outcome"' --reason "failed the check"
-qualia dataset version-preview <dataset> --json > preview.json   # .preview.name
+# wait, then read what the checks found
+qualia dataset preparation <dataset> --json        # .state: poll until SUCCEEDED (FAILED: tell the user)
+qualia dataset checks list <dataset> --json        # .freeChecksPending: poll until false once preparation SUCCEEDED (it turns true again then)
+qualia dataset episodes <dataset> --filter 'child_count = 0' -n 1000 --json   # .episodes[]: .index (the user's), .name (the id rulings take), .state, .openIssueCodes, .noteCodes
+qualia dataset issues list <dataset> --filter 'state = OPEN' -n 1000 --json   # every problem: .episode .code .blocks .text (why) .timeSeconds (when)
+qualia check estimate <dataset> --json             # .credits, the ceiling
+qualia check run <dataset> --max-cost <credits> --json   # after the user agreed; poll qualia check runs --dataset <dataset> --json (.checkRuns[].state)
+qualia dataset checks findings <dataset> --check graph.evaluate -n 1000 --json   # every VLM verdict, passes too; then list the issues again
+# rule, freeze, download
+qualia dataset keep <dataset> --filter 'state = KEPT AND judged = true' --reason "passed the check"   # the VLM passes; or name episodes
+qualia dataset reject <dataset> --filter 'open_issue_codes:"graph_outcome"' --reason "failed the check"   # any .code from the issues list
+qualia dataset version-preview <dataset> --json > preview.json   # .preview.name; .preview.episodeCount
 qualia dataset pin <dataset> 1.0 --preview <preview-name>
-qualia dataset download <dataset>:1.0 ./out
+qualia dataset download <dataset>:1.0 ./out --format lerobot_v3 --labels   # or lerobot_v2_1, mcap_ros2; ./out must not exist yet
 ```
 
-- The free checks (`heuristic`) run on every upload, and nothing switches them off. `heuristic.nan`, and `heuristic.frozen` on a stuck joint, block a take; the others are notes. A new take is not kept while they run (`checks_pending`).
-- Where uploads are prepared, preparation starts by itself (3 to 8 minutes, sometimes far more) and the paid check (`graph`) follows it unless someone switched it off; `qualia check policy` says which applies. Link your Tasks while preparation runs. Give every wait a limit.
-- `qualia dataset checks list` prints `Free checks: done` once the free checks and their re-checks are finished. Then wait for every run to end.
-- An episode with no `graph.evaluate` finding was never read by the VLM check, and `state = KEPT` is not a verdict: `--filter 'judged = false'` lists what nothing judged. A keep closes the episode's open issues, so keep by name only what passed. List episodes with `--filter 'child_count = 0'`: a take that was split is otherwise listed beside its pieces.
-- A version takes the episodes kept by a person or a key (`--include kept` adds automatic keeps); until anyone has kept or rejected an episode, it takes every kept one.
-- The same steps in Python: `from qualia import Qualia; client = Qualia()` reads `QUALIA_API_KEY` and `QUALIA_BASE_URL`. Handheld (UMI) setup, robots and grippers, trims and splits: see the [CLI commands](https://docs.qualia.dev/cli/commands.md) and the [SDK docs](https://docs.qualia.dev/sdk/overview.md).
+The Task file (`task.yaml`): one sentence for the robot, and the user's success and failure in plain words.
+
+```yaml
+promptTemplate: pour the coffee into the cup
+success: The coffee ends up in the cup and nothing spills
+failure: Coffee spills on the table or the cup tips over
+```
+
+- One Task per task string, each linked with its own `assign-task` line; `--label` keeps the episodes' task string, which training reads. Name a Task (32 characters at most) unlike any raw task string: publishing links every unlinked episode in the workspace whose label equals its name. A link keeps the revision it was made with: after an edit, publish again and rerun the `assign-task` line.
+- The free checks run on every upload and nothing switches them off. An issue with `.blocks` true (NaN values, a stuck joint, a frozen stream) keeps its episode from being KEPT until someone rules; the rest are notes. While the checks run, episodes read `checks_pending`.
+- `qualia dataset episodes <dataset> --filter 'judged = false'` lists the episodes the VLM check never read and nobody ruled on. Their state can still be KEPT: KEPT alone is not a verdict.
+- A keep closes the episode's open issues and counts as a verdict. Keep only episodes with no blocking issue and, if the user wanted the VLM check, a VLM pass (a pass does not clear a stuck joint), or episodes the user chose. Leave unread episodes unruled, and tell the user.
+- What a version holds: until anyone keeps or rejects an episode, every episode whose state is KEPT. After the first keep or reject, only the episodes someone kept; `--include kept` on `version-preview` adds those nobody ruled on whose state is KEPT. Read `.preview.episodeCount` before you pin.
+- `--labels` adds each episode's rulings and verdicts to the download (`meta/qualia/labels.jsonl`). LeRobot video comes back AV1, encoded again; `--format original` gives the files as uploaded.
+- The Python SDK (`from qualia import Qualia`), robots, grippers, trims, splits, handheld (UMI) data and daily batches: see the docs below.
 
 ## When things go wrong
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| Every call is refused as unauthenticated | The key is missing, expired or revoked, or `QUALIA_BASE_URL` is not `https://api.qualia.dev` | `qualia auth whoami`; set `QUALIA_BASE_URL` next to the key |
-| The platform turns the client away as the wrong version | The CLI is a different generation than the platform | Install the version named under Installation in the docs |
-| `check estimate` says no episode is linked | Preparation has not linked the episodes yet | `qualia dataset preparation <dataset> --wait` |
-| A VLM run is refused for what it would spend | The account cannot cover the run's ceiling | Select fewer episodes with `--filter`, or ask the user to raise the plan or spend cap in the dashboard |
-| Steps are refused on an upload | The upload was added to a merged dataset | Run the steps on the merged dataset, or upload with `--standalone` |
+| Every call is refused as unauthenticated | The key is missing, expired (90 days by default), revoked, or from another environment | `qualia auth whoami --json`; the user makes a new key in the dashboard |
+| The automatic paid run started before you switched it off | Preparation ended first | `qualia status cancel <check>/<run id>` (from `qualia check runs --dataset <dataset>`), and tell the user |
+| `check estimate` says no episode is linked | No Task is linked to the episodes yet | Link the user's Task with `assign-task`, or wait for preparation |
+| A VLM run is refused for what it would spend | The account cannot cover the run's ceiling | Fewer episodes (`--filter`, `--max-episodes N`), or the user raises the plan or spend cap in the dashboard |
+| A version preview holds 0 episodes | Someone ruled, and nobody kept any | Keep the good episodes, or preview with `--include kept` |
 
-## What stays in the dashboard
+## What stays with the user
 
-Signing in and making keys, the plan, card and spend cap, buying credits (a key can only redeem a voucher), and creating or deleting an organization.
+In the dashboard: signing in and making keys, the plan, card and spend cap, buying credits (a key can only redeem a voucher), and creating or deleting an organization. Training isn't on plans yet: to request access, write to [support@qualia.dev](mailto:support@qualia.dev).
 
-## Live docs
+## Docs
 
-The commands above are the main path. For every command and option, and for the SDK and REST API:
+Start with `--help`. For more:
 
-- Agent guide: [docs.qualia.dev/global/guides/agents.md](https://docs.qualia.dev/global/guides/agents.md)
-- Every CLI command: [docs.qualia.dev/cli/commands.md](https://docs.qualia.dev/cli/commands.md)
-- Everything in one file: [docs.qualia.dev/llms-full.txt](https://docs.qualia.dev/llms-full.txt)
+- Agent guide (every step and its traps): [docs.qualia.dev/global/guides/agents.md](https://docs.qualia.dev/global/guides/agents.md)
+- Every page, as a list: [docs.qualia.dev/llms.txt](https://docs.qualia.dev/llms.txt)
 - Dashboard: [app.qualia.dev](https://app.qualia.dev)

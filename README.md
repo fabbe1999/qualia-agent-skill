@@ -20,10 +20,10 @@ The skill drives the official [`qualia` CLI](https://docs.qualia.dev/cli/overvie
 ### 1. Install the skill
 
 ```bash
-openclaw skills install qualia-skill
+openclaw skills install @fabbe1999/qualia-skill
 ```
 
-Current OpenClaw installers may **not** accept owner-qualified slugs such as `@fabbe1999/qualia-skill` or `fabbe1999/qualia-skill`. If either fails, use the short slug above.
+The short slug `qualia-skill` works too while it is unambiguous; the owner-qualified name is the one OpenClaw's docs use. Add `--global` to install it for every local agent. Other agents: `npx clawhub@latest install @fabbe1999/qualia-skill`.
 
 Manual install is also fine:
 
@@ -40,7 +40,9 @@ uv tool install qualia-cli
 pip install qualia-cli
 ```
 
-The CLI and the platform must be the same generation. If the platform turns the client away as the wrong version, install the version named under [Installation](https://docs.qualia.dev/cli/overview.md).
+The CLI and the platform must be the same generation, and a mismatch only shows when you upload. Install exactly what [Installation](https://docs.qualia.dev/cli/overview.md) says (it may pin a version); the skill checks it first.
+
+OpenClaw shows the skill to the agent only once `qualia` is on the `PATH` and `QUALIA_API_KEY` is set: `openclaw skills check` says what is missing.
 
 ### 3. Configure the key and the API
 
@@ -53,7 +55,7 @@ export QUALIA_API_KEY="your-api-key"
 export QUALIA_BASE_URL="https://api.qualia.dev"
 ```
 
-Accounts live on `https://api.qualia.dev`, and the CLI's built-in default is another host, so set `QUALIA_BASE_URL` with the key.
+`QUALIA_BASE_URL` is optional: the skill sets it when it is missing.
 
 For OpenClaw, add both under `skills.entries.qualia.env` in `~/.openclaw/openclaw.json`:
 
@@ -85,11 +87,11 @@ qualia auth status    # the base URL and the key's scope; never prints the key
 qualia auth whoami    # the account, workspace, person, role and scope the key acts as
 ```
 
-If the install says it completed but the agent doesn't mention the Qualia skill on the next turn, check that:
+If the install says it completed but the agent doesn't mention the Qualia skill on the next turn, run `openclaw skills check`, then check that:
 
-1. `~/.openclaw/workspace/skills/qualia-skill/SKILL.md` exists;
+1. `SKILL.md` exists under the workspace's `skills/` folder (or `~/.openclaw/skills` with `--global`);
 2. the skill isn't disabled under `skills.entries.qualia.enabled`;
-3. `QUALIA_API_KEY` and `QUALIA_BASE_URL` are set for the agent's environment, and `qualia` is on its `PATH`;
+3. `QUALIA_API_KEY` is set for the agent's environment, and `qualia` is on its `PATH`;
 4. you started a fresh agent turn after installing.
 
 ### Claude Code and other agents
@@ -98,7 +100,7 @@ If the install says it completed but the agent doesn't mention the Qualia skill 
 
 ## What it costs
 
-Uploading, preparation and the free checks cost nothing. The VLM check is paid, and by default it starts by itself after preparation. The agent asks you before your first upload whether it may, and can switch it off for a dataset. A run the agent starts is estimated first, and capped at the estimate once you agree.
+Uploading, preparation and the free checks cost nothing. The VLM check is paid, and by default it starts by itself after preparation. Unless you have said it may, the agent switches that automatic run off right after the upload, estimates the check, tells you the number, and runs it capped at the estimate once you agree. The estimate is a ceiling: a run charges only what it uses.
 
 ## Training
 

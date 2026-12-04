@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.0.3 (2026-12-04)
+
+Fixes from a blind test. Ten fresh agents, in two rounds, had only this skill and did real jobs on Qualia: a full curation, free checks only, a Hugging Face import on a budget, pinning and downloading a curated dataset, and a one-line request. Six fresh readers answered questions from the file alone.
+
+- One command lists every problem on every episode, with why and when: `qualia dataset issues list <dataset> --filter 'state = OPEN'` (`.text`, `.timeSeconds`). The old line read only the VLM check's findings, so it came back empty on a free-only dataset and missed the blocking problems found at upload.
+- The paid check: switch the automatic run off right after the upload or import unless the user agreed to it, link the user's own Task before preparation ends, then estimate, tell the user the number, and run once, capped. Without that, the automatic run judged episodes against similar Tasks from other datasets. The estimate is a ceiling; `--filter` and `--max-episodes` work on the estimate and the run.
+- A keep is a verdict: keep only what passed (`--filter 'state = KEPT AND judged = true'` for the VLM passes) and leave unread episodes unruled. One agent had kept 44 episodes nothing had read.
+- What a version holds, in plain words, with `.preview.episodeCount` to read before pinning: after one reject, a version takes only what someone kept.
+- `download` names its format (`--format lerobot_v3`, `lerobot_v2_1`, `mcap_ros2`) and `--labels`; the folder must not exist yet; the video comes back AV1.
+- Install the CLI exactly as the docs say, read from the docs first: a client that does not match the platform fails only at upload.
+- Ask for success and failure in the user's words before the upload, and propose wording from the task string when they have none. A Task file example that works with the current and the next CLI; Task names are at most 32 characters and must differ from every raw task string.
+- Waits are short polls (`.state`, `.freeChecksPending`, `.checkRuns[].state`), not one long blocking call; a missed automatic run can be cancelled.
+- `QUALIA_BASE_URL` is no longer required by OpenClaw's gate: the skill sets it when it is missing.
+- OpenClaw install uses the owner-qualified name, as OpenClaw's docs do: `openclaw skills install @fabbe1999/qualia-skill`.
+
 ## 3.0.2 (2026-12-04)
 
 A shorter `SKILL.md` (about 11 KB, was 22 KB): ClawHub's security scanner did not finish on 3.0.0 or 3.0.1. Setup, the ask-first rules and the main command path stay; the long SDK reference, handheld setup, robots and drafts are now read from the live docs, which the skill links.
