@@ -13,7 +13,7 @@ Give your AI agent a robot-data curation skill. With [Qualia](https://qualia.dev
 
 ## Built for agents
 
-The skill drives the official [`qualia` CLI](https://docs.qualia.dev/cli/overview.md) and Python SDK. Every command that shows data takes `--json`, so stdout carries JSON only. A failed command exits 1 with the reason on stderr, and a command used wrongly exits 2. `SKILL.md` says when to ask the user first (before the paid check, before bulk rulings), then carries Qualia's own SDK and CLI skill, as the platform ships it.
+The skill drives the official [`qualia` CLI](https://docs.qualia.dev/cli/overview.md) and Python SDK. Every command that shows data takes `--json`, so stdout carries JSON only. A failed command exits 1 with the reason on stderr, and a command used wrongly exits 2. `SKILL.md` says when to ask the user first (before the paid check, before bulk rulings), walks the main path with the platform's own commands, and links the live docs for everything else.
 
 ## Setup
 

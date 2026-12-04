@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.2 (2026-12-04)
+
+A shorter `SKILL.md` (about 11 KB, was 22 KB): ClawHub's security scanner did not finish on 3.0.0 or 3.0.1. Setup, the ask-first rules and the main command path stay; the long SDK reference, handheld setup, robots and drafts are now read from the live docs, which the skill links.
+
 ## 3.0.1 (2026-12-03)
 
 The same skill as 3.0.0, published again: ClawHub's security scanner did not finish on 3.0.0.

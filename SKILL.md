@@ -1,7 +1,7 @@
 ---
 name: qualia
 description: "Curate robot datasets before training with Qualia. Upload LeRobot v2.1/v3 folders or ROS 2 MCAP sessions, or import a Hugging Face dataset at an exact commit. Qualia sorts the episodes into tasks and runs free automatic checks on every one (NaN values, stuck joints, jerk, noise, idle, joint limits, black frames, dropped frames); a paid VLM check reads each episode against its task. Keep or reject episodes, trim and split them, pin a version and download it as LeRobot v3, LeRobot v2.1 or MCAP, or as files for Physical Intelligence and Dream Labs. Drives the official qualia CLI and Python SDK with --json output."
-version: 3.0.1
+version: 3.0.2
 metadata:
   openclaw:
     emoji: "🤖"
@@ -127,54 +127,9 @@ Ask before spending or changing much:
 - **Bulk rulings:** before a `keep` or `reject` with `--filter`, say how many episodes it matches and why. A keep closes the episode's open issues.
 - **Never delete datasets** unless the user asks for exactly that.
 
-## Reference: the official SDK and CLI skill
+## The path: upload to download
 
-This part is Qualia's own agent skill for the SDK and CLI, as the platform ships it, with the docs links on docs.qualia.dev.
-
-### SDK
-
-Install: `pip install qualia-sdk` (or `uv add 'qualia-sdk>=0.8.0'`). If your deployment's docs
-name a version, install that one.
-
-```python
-from qualia import Qualia
-
-client = Qualia(api_key="...")  # or set QUALIA_API_KEY env var
-```
-
-Find a dataset by its slug, the unique name a version cites as `<slug>:<tag>`:
-`[ds] = client.datasets.list(filter='slug = "session-0412"').items`. A Task has no slug; find it by
-name with `client.tasks.list(filter='display_name = "Pick the cup"')` (exact, and names are not
-unique) or `filter='display_name : "cup"'` (case-insensitive substring). Task filters also take
-`create_time`/`update_time` (`= < <= > >=`), joined with AND only; pass the same `filter=` with `cursor=`.
-
-For available resources and methods, inspect the SDK source or refer to the docs:
-- Online: https://docs.qualia.dev/sdk/overview
-- Local: `python -c "import qualia; help(qualia.Qualia)"`
-
-### CLI
-
-Install (pick one):
-- `uv tool install qualia-cli` — isolated install (recommended)
-- `pip install qualia-cli`
-
-If your deployment's docs name a version, install that one.
-
-Auth: `qualia auth login` or pass `--token <KEY>` to any command.
-
-For the full command reference, use `--help`:
-
-```sh
-qualia --help
-qualia <command> --help       # e.g. qualia dataset upload --help
-```
-
-Or refer to the docs: https://docs.qualia.dev/cli/commands
-
-### Curate a dataset before training
-
-Upload, link your tasks, wait for the checks, read the verdicts, rule, pin, download. Each step and
-its traps: https://docs.qualia.dev/global/guides/agents/
+Each step and its traps, in full: the [agent guide](https://docs.qualia.dev/global/guides/agents.md). Every command takes `--help`.
 
 ```sh
 qualia dataset list --kind all --json    # your datasets: uploads, merged datasets and mixtures
@@ -194,212 +149,14 @@ qualia dataset reject <dataset> --filter 'open_issue_codes:"graph_outcome"' --re
 qualia dataset version-preview <dataset> --json > preview.json   # .preview.name
 qualia dataset pin <dataset> 1.0 --preview <preview-name>
 qualia dataset download <dataset>:1.0 ./out
-qualia credit --json                     # the account's balance; no command prices one run
 ```
 
-- The free checks (`heuristic`) run on every upload; no setting switches them off. `heuristic.nan`,
-  and `heuristic.frozen` on a stuck joint, block a take; the others are notes. A new take is not
-  kept while they run (open issue `checks_pending`). Where a deployment prepares uploads,
-  preparation starts by itself (`preparation` answers `No prepare run` where it does not), and the
-  paid VLM check (`graph`) follows it unless someone switched it off: `on` is the platform
-  default, and `qualia check policy <dataset>` says which applies. Link your Tasks while
-  preparation runs.
-  Then wait for it and for the runs, with a limit (preparation takes 3 to 8 minutes, sometimes
-  far more), or start your own capped run at once and, where the paid check is on, cancel the
-  automatic paid one when it appears (`creator.agent` is `qds-scheduler`): it reserves its whole
-  estimate again. The free checks' runs (`heuristic`, `creator.agent` `qds-free-checks`) start at
-  the upload without waiting for preparation, and again within minutes of a Task change
-  (`duration_bounds`, `end_stall`): a preparation that `SUCCEEDED`, or any link that moves an
-  episode to another Task. `qualia dataset checks list` prints `Free checks: running` until all of
-  that is done, then `Free checks: done` (`freeChecksPending` with `--json`,
-  `free_checks_pending` in Python); a link queues its re-check before it returns. After your last
-  link, wait for `done` and for every run to end. Where the paid check is on, also wait for a
-  `qds-scheduler` `vlm` run (the fourth part of the run's name) made after preparation was queued:
-  it can come minutes after the free checks are done. Expect no `vlm` run where no episode links a
-  Task, or after preparation `NONE`.
-- `assign-task` keeps each episode's own task label; only one with none takes the Task's name, and
-  `--label` sets one label on them all.
-- An episode with no `graph.evaluate` finding was never read by the VLM check; `state = KEPT` is
-  not a verdict. `judged` is false until the episode has a ruling or a check read it against a
-  published Task: `--filter 'judged = false'` lists those, and the episode table prints a kept one
-  as `not checked`. A judged episode can still have failed: read its notes.
-  A keep closes the episode's open issues, so keep by name only what passed. List episodes with
-  `--filter 'child_count = 0'`: a take that was split is otherwise listed beside its pieces.
-- A version takes the episodes kept by a person or a key (`--include kept` adds automatic keeps);
-  until anyone has kept or rejected an episode, it takes every kept one. A pin of 0 episodes is refused.
-  A mixture source added without `@…` on such an upload (no tag, nobody ruled) reads it at `head`;
-  a mixture pin of 0 episodes is refused and names each source that brings in none.
-  A LeRobot download carries `qds_episode_id` per episode, not the verdicts.
-
-```python
-import time
-
-dataset = client.data.upload("./data", name="my-data", standalone=True)["dataset_id"]
-task = client.tasks.create(
-    "Pour coffee", draft={"promptTemplate": "...", "success": "..."}
-)
-client.tasks.publish(task.name)
-client.episodes.assign_task(
-    dataset, "<label>", filter='task = "<label>"', linked_task=task.name
-)
-
-
-def wait_until(done, seconds=1800):  # give every wait a limit
-    deadline = time.monotonic() + seconds
-    while not done():
-        if time.monotonic() > deadline:
-            raise TimeoutError("gave up waiting")
-        time.sleep(20)
-
-
-def settled(paid_since=None):
-    """The free checks done, the paid run due after paid_since came, every run ended."""
-    if client.checks.list(dataset, limit=1).free_checks_pending:
-        return False
-    runs = client.checks.list_runs(dataset=dataset).items
-    paid = paid_since is None or any(
-        r.name.split("/")[3] == "vlm"  # accounts/A/checks/KIND/runs/R
-        and r.creator
-        and r.creator.agent == "qds-scheduler"
-        and r.create_time > paid_since
-        for r in runs
-    )
-    return paid and all(r.state in ("SUCCEEDED", "FAILED") for r in runs)
-
-
-# Whether the paid check follows by itself. Read it right after the upload: it is what
-# the policy had at publication, and a later change does not move it.
-policy = client.checks.automatic_policy(dataset)
-prep = client.preparation.wait(dataset, timeout=1800)
-paid = policy.graph_enabled and prep.state != "NONE"  # NONE: nothing prepares uploads
-wait_until(lambda: settled(prep.create_time if paid else None))  # after the last link
-if not paid:  # automatic video checks are off here: start one yourself
-    estimate = client.checks.estimate(dataset)
-    started = client.checks.run(dataset, max_cost=estimate.credits)
-    client.checks.wait(started.check_runs[0])
-verdicts = client.checks.list_findings(dataset, "graph.evaluate", limit=1000).items
-fails = client.checks.findings(dataset, limit=1000).items  # issue.finding.moments
-if passed:  # names from your table; an empty list is refused
-    client.episodes.keep(dataset, passed, reason="passed, nothing open")
-tag = client.versions.create(dataset, "1.0", preview=client.versions.preview(dataset))
-client.data.download(f"{dataset}:1.0", "./out")
-```
-
-### Set up a handheld (UMI) dataset
-
-Pick the robot, move the poses to the robot's TCP, then run the solver. A dataset has no solver of
-its own: it follows its robot's, which is set on the robot. Picking a robot starts the resolve at the
-TCP by itself, only when every arm of the robot has a TCP; the solver is pressed only when asked.
-
-```sh
-qualia dataset setup <dataset> --robot <robot> --wait
-qualia dataset setup <dataset> --run-solver
-qualia check reach-status <dataset>
-```
-
-```python
-client.datasets.setup(dataset, robot=robot, wait=True)
-client.datasets.setup(dataset, run_solver=True)
-client.checks.reach_status(dataset)
-```
-
-### Robots and their grippers
-
-A robot owns its gripper: attaching one copies it, so lining it up changes that robot only. To try
-another gripper, copy the robot with that gripper.
-
-```sh
-qualia robot create "Lab arm" --type franka_fr3
-qualia robot import <robot> lab_arm.urdf
-qualia robot gripper attach <robot> --copy-from <gripper-or-robot>
-qualia robot gripper mount <robot> -m left:left_hand:0,0,0.02
-qualia robot gripper jaw <robot> --joint '{side}_finger_joint' --open 0.04 --shut 0
-qualia robot copy <robot> --name "Lab arm, parallel gripper" --gripper <other-gripper>
-```
-
-```python
-robot = client.robots.create("Lab arm", "franka_fr3")
-client.robots.import_model(robot.name, "lab_arm.urdf")  # .urdf, .zip or a directory
-# a gripper design or another robot's own gripper
-client.robots.attach_gripper(robot.name, copy_from=handheld.name)
-client.robots.set_mounts(
-    robot.name, [client.robots.mount("left", "left_hand", xyz=[0, 0, 0.02])]
-)
-client.robots.set_jaw(robot.name, "{side}_finger_joint", open=0.04, shut=0.0)
-other = client.robots.copy(robot.name, "Lab arm, parallel gripper", gripper=gripper.name)
-```
-
-### Curate episodes: edits are drafts
-
-Trims, subtask spans and splits are drawn on each take's draft, as the episode studio draws them,
-and never change the dataset: only a version published from a Publish preview holds them. Labels
-(task, tags, outcome, ...) are still edited on the dataset. A take someone is editing in the studio
-is left alone ("being edited by <name>").
-
-`client.versions.create(upload, "1.0")` freezes and measures the takes kept by a
-person, or every kept take until anyone has kept or rejected one (their saved
-drawings included), then publishes exactly that selection.
-Merged datasets work the same way. Unprocessable takes raise with names/reasons
-unless `allow_left_out=True`; a later publication refusal still raises. Unmeasured
-present windows are not omissions. `as_recorded=True` or `digest=` tags head and
-leaves drawings out; mixtures always tag head, and a mixture's head of 0 episodes
-is refused unless `allow_empty=True`. Do not combine head options,
-`include` and `preview`, or pass a preview from another dataset.
-
-For review, use `preview = client.versions.preview(upload, include=["kept", "flagged"])`,
-page through `client.versions.preview_items(preview)` (typed analysis), then
-`client.versions.create(upload, "1.0", preview=preview)`. It returns the actual
-Version. `publish_preview(preview, "1.0")` returns VersionPreview for either wait
-mode; `.version` names the tag. `get_preview`, `list_previews` and `discard_preview`
-manage frozen work. Waits default to 30 minutes; `timeout=` bounds them. For async
-control use `preview(wait=False)` and `publish_preview(wait=False)`, then poll;
-`create(wait=False)` cannot orchestrate preview publication. Supply the same
-`request_id` when retrying one create: its mutation stages retain distinct stable
-IDs. These helpers require the server's VersionPreview API; no fallback tags head.
-
-The CLI follows the same default and explicit selection contract:
-
-```sh
-qualia dataset version-preview <dataset> --include kept --include flagged
-qualia dataset version-preview <dataset> --json  # full preview and all paged items/analysis
-qualia dataset pin <dataset> 1.0 --preview <preview-name-or-id>
-qualia dataset pin <dataset> 1.1 --include kept --allow-left-out
-qualia dataset pin <dataset> recorded-1 --as-recorded
-```
-
-`--include` is repeatable; omit it for the SDK default. `--preview`, `--include`,
-`--as-recorded` and `--digest` are mutually exclusive. `dataset version create`
-accepts the same flags. Mixtures tag head and reject preview selection flags;
-`pin DEFINITION_UUID` keeps definition pinning and accepts no publication flags.
-`version-preview` reads every page before reporting per-metric count, mean,
-p5/p50/p95 over finite current measured profiles, counting valid zeros. Duration
-uses the window's end minus start; quantiles use floor(p*N), not interpolation.
-Missing/old/unmeasured profiles contribute no metrics; pose vectors are not a
-pose-MAD scalar. Publication omissions/refusals stay errors unless the initial
-omissions were explicitly acknowledged; no automatic smaller publication follows.
-
-```sh
-qualia dataset trim <episode>... -d <upload> --start-at-first success   # drafted N; publish a version to apply
-qualia dataset split <episode>... -d <upload> --cut-at success --dry-run
-qualia dataset unsplit <episode> -d <upload>                            # discard a drawn split
-qualia dataset unsplit -d <upload> --preparation                        # restore takes preparation split, one version
-```
-
-```python
-# Each returned episode's .draft has piece_count and kept_seconds
-batch = client.episodes.trim_to_markers(upload, ids, start_labels=["success"])
-# Each split's .draft and .piece_count; no children until a version is published
-split = client.episodes.split_at_markers(upload, ids, labels=["success"])
-drafted = client.episodes.list(upload, drafted=True)  # takes with a draft
-draft = client.episodes.get_draft(episode)  # the pieces drawn, or None
-client.episodes.discard_draft(episode)
-```
-
-A call that edits labels and draws a trim or subtasks is sent as two requests, the drawing first;
-they are not atomic together. A retry with the same `request_id` and the same arguments (after a
-timeout) finishes it. When the labels are refused (a stale `etag`: ABORTED), the drawing is saved:
-read the episode again and send the labels alone, with no trim or subtasks, under a new
-`request_id`. The episode `etag` guards the labels; `draft_etag` guards the drawing.
+- The free checks (`heuristic`) run on every upload, and nothing switches them off. `heuristic.nan`, and `heuristic.frozen` on a stuck joint, block a take; the others are notes. A new take is not kept while they run (`checks_pending`).
+- Where uploads are prepared, preparation starts by itself (3 to 8 minutes, sometimes far more) and the paid check (`graph`) follows it unless someone switched it off; `qualia check policy` says which applies. Link your Tasks while preparation runs. Give every wait a limit.
+- `qualia dataset checks list` prints `Free checks: done` once the free checks and their re-checks are finished. Then wait for every run to end.
+- An episode with no `graph.evaluate` finding was never read by the VLM check, and `state = KEPT` is not a verdict: `--filter 'judged = false'` lists what nothing judged. A keep closes the episode's open issues, so keep by name only what passed. List episodes with `--filter 'child_count = 0'`: a take that was split is otherwise listed beside its pieces.
+- A version takes the episodes kept by a person or a key (`--include kept` adds automatic keeps); until anyone has kept or rejected an episode, it takes every kept one.
+- The same steps in Python: `from qualia import Qualia; client = Qualia()` reads `QUALIA_API_KEY` and `QUALIA_BASE_URL`. Handheld (UMI) setup, robots and grippers, trims and splits: see the [CLI commands](https://docs.qualia.dev/cli/commands.md) and the [SDK docs](https://docs.qualia.dev/sdk/overview.md).
 
 ## When things go wrong
 
